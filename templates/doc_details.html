@@ -5,14 +5,41 @@
     <title>Document Detail - IRWA Search Engine</title>
 </head>
 <body>
-<div><a href="/" >Home</a></div>
-<div><a href="/stats" >Stats</a></div>
-<div><a href="/dashboard" >Dashboard</a></div>
-<h1>Document Detail Page</h1>
-<p>This is a placeholder for document details.</p>
-<p>Here you can display more information about the document.</p>
-<p>For example, you might show the full text of the document, metadata, or other relevant details.</p>
-<p>You can also include links to related documents or resources.</p>
-<p>Feel free to customize this page to fit the needs of your application.</p>
+<div><a href="/" >Home</a> | <a href="/stats">Stats</a> | <a href="/dashboard">Dashboard</a></div>
+<h1>{{ document.title }}</h1>
+{% if document.images %}
+    {% for image in document.images[:3] %}
+        <img src="{{ image }}" alt="{{ document.title }}" style="max-height:180px; margin-right:8px;">
+    {% endfor %}
+{% endif %}
+<p>{{ document.description or "No description provided." }}</p>
+<dl>
+    <dt>Brand</dt><dd>{{ document.brand or "Not specified" }}</dd>
+    <dt>Category</dt><dd>{{ document.category or "Not specified" }}{% if document.sub_category %} / {{ document.sub_category }}{% endif %}</dd>
+    <dt>Selling price</dt><dd>{% if document.selling_price is not none %}Rs. {{ document.selling_price }}{% else %}Not specified{% endif %}</dd>
+    <dt>Actual price</dt><dd>{% if document.actual_price is not none %}Rs. {{ document.actual_price }}{% else %}Not specified{% endif %}</dd>
+    <dt>Discount</dt><dd>{% if document.discount is not none %}{{ document.discount }}%{% else %}Not specified{% endif %}</dd>
+    <dt>Average rating</dt><dd>{% if document.average_rating is not none %}{{ document.average_rating }}{% else %}Not rated{% endif %}</dd>
+    <dt>Availability</dt><dd>{{ "Out of stock" if document.out_of_stock else "In stock" }}</dd>
+    <dt>Seller</dt><dd>{{ document.seller or "Not specified" }}</dd>
+    <dt>Product ID</dt><dd>{{ document.pid }}</dd>
+</dl>
+{% if document.product_details %}
+<h2>Product details</h2>
+<dl>
+    {% for key, value in document.product_details.items() %}
+        <dt>{{ key }}</dt><dd>{{ value }}</dd>
+    {% endfor %}
+</dl>
+{% endif %}
+{% if document.url %}
+    <p><a href="{{ document.url }}" target="_blank" rel="noopener noreferrer">View on original website</a></p>
+{% endif %}
+{% if search_id %}
+    <p><a href="/results_return?search_id={{ search_id }}">Back to results</a></p>
+    <script>window.addEventListener("beforeunload", function () { navigator.sendBeacon("/results_return?search_id={{ search_id }}"); });</script>
+{% else %}
+    <p><a href="/">Back to search</a></p>
+{% endif %}
 </body>
 </html>

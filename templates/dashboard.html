@@ -9,23 +9,42 @@
 {% endblock %}
 
 {% block content %}
-
-    <!--
-    Examples of what to show in Dashboard:
-
-    - Ranking of visited documents (from results page)
-    - Visitor's preferred browsers
-    - Visitor's city (from IP)
-    - preferred queries ranking
-    - preferred terms
-    - etc.
-
-    -->
-
     <h3>Dashboard</h3>
-    <iframe src="/plot_number_of_views" width="600" height="400" style="border: none;"></iframe>
-
+    <p>Searches: <strong>{{ metrics.search_count }}</strong></p>
+    <p>Document clicks: <strong>{{ metrics.click_count }}</strong></p>
+    <p>Sessions: <strong>{{ metrics.session_count }}</strong></p>
+    <p>HTTP requests: <strong>{{ metrics.request_count }}</strong></p>
+    <p>No-result searches: <strong>{{ metrics.no_result_count }}</strong></p>
+    <h4>Top queries</h4>
+    {% set max_query_count = (metrics.top_queries[0][1] if metrics.top_queries else 1) %}
+    {% for query, count in metrics.top_queries %}
+        <div style="margin:6px 0;">
+            <span style="display:inline-block;width:240px;">{{ query }}</span>
+            <span style="display:inline-block;height:14px;width:{{ (count / max_query_count * 300)|round|int }}px;background:#c8102e;"></span>
+            {{ count }}
+        </div>
+    {% else %}
+        <p>No searches yet.</p>
+    {% endfor %}
+    <h4>Ranking methods</h4>
+    <ul>
+        {% for method, count in metrics.ranking_counts.items() %}
+            <li>{{ method }} ({{ count }})</li>
+        {% else %}
+            <li>No searches yet.</li>
+        {% endfor %}
+    </ul>
+    <h4>Top clicked documents</h4>
+    {% set max_click_count = (metrics.top_documents[0][1] if metrics.top_documents else 1) %}
+    {% for document_id, count in metrics.top_documents %}
+        {% set document = corpus.get(document_id) %}
+        <div style="margin:6px 0;">
+            <span style="display:inline-block;width:240px;">{{ document.title if document else document_id }}</span>
+            <span style="display:inline-block;height:14px;width:{{ (count / max_click_count * 300)|round|int }}px;background:#c8102e;"></span>
+            {{ count }}
+        </div>
+    {% else %}
+        <p>No document clicks yet.</p>
+    {% endfor %}
 
 {% endblock %}
-
-

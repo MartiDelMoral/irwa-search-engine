@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block content %}
-    Found <strong>{{ found_counter }}</strong> results...
+    Found <strong>{{ found_counter }}</strong> results for
+    <strong>{{ search_query }}</strong>...
     Ranking method: <strong>{{ ranking_method }}</strong>
     <hr>
     {% if rag_response %}
@@ -14,11 +15,15 @@
     {% for item in results_list %}
         <div class="pb-3">
             <div class="doc-title">
-                <a href="{{ item.url }}">{{ item.title }}...
-                </a>
+                <a href="{{ item.detail_url }}">{{ item.title }}</a>
             </div>
-            <div class="doc-desc">
-                {{ item.doc_date }} — {{ item.description }}
+            <div class="doc-desc">{{ item.description }}</div>
+            <div class="small mt-1">
+                {% if item.brand %}<strong>{{ item.brand }}</strong>{% endif %}
+                {% if item.selling_price is not none %} | Price: Rs. {{ item.selling_price }}{% endif %}
+                {% if item.discount is not none %} | Discount: {{ item.discount }}%{% endif %}
+                {% if item.average_rating is not none %} | Rating: {{ item.average_rating }}{% endif %}
+                | Rank score: {{ "%.4f"|format(item.ranking or 0) }}
             </div>
 
         </div>

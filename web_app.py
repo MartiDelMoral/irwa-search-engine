@@ -1,174 +1,172 @@
 import os
-from json import JSONEncoder
+import time
+import secrets
+from pathlib import Path
 
-import httpagentparser  # for getting the user agent as json
-from flask import Flask, abort, render_template, session
-from flask import request
+import httpagentparser
+from dotenv import load_dotenv
+from flask import Flask, abort, g, render_template, request, session
 
 from myapp.analytics.analytics_data import AnalyticsData, ClickedDoc
+from myapp.generation.rag import RAGGenerator
+from myapp.search.algorithms import RANKING_METHODS
 from myapp.search.load_corpus import load_corpus
 from myapp.search.objects import Document, StatsDocument
-from myapp.search.algorithms import RANKING_METHODS
 from myapp.search.search_engine import SearchEngine
-from myapp.generation.rag import RAGGenerator
-from dotenv import load_dotenv
-load_dotenv()  # take environment variables from .env
 
+load_dotenv()
 
-# *** for using method to_json in objects ***
-def _default(self, obj):
-    return getattr(obj.__class__, "to_json", _default.default)(obj)
-_default.default = JSONEncoder().default
-JSONEncoder.default = _default
-# end lines ***for using method to_json in objects ***
-
-
-# instantiate the Flask application
 app = Flask(__name__)
+app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(16)
+app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME", "irwa_session")
 
-# random 'secret_key' is used for persisting data in secure cookie
-app.secret_key = os.getenv("SECRET_KEY")
-# open browser dev tool to see the cookies
-app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME")
-# instantiate our search engine
 search_engine = SearchEngine()
-# instantiate our in memory persistence
 analytics_data = AnalyticsData()
-# instantiate RAG generator
 rag_generator = RAGGenerator()
 
-# load documents corpus into memory.
-full_path = os.path.realpath(__file__)
-path, filename = os.path.split(full_path)
-file_path = path + "/" + os.getenv("DATA_FILE_PATH")
-corpus = load_corpus(file_path)
-# Log first element of corpus to verify it loaded correctly:
-print("\nCorpus is loaded... \n First element:\n", list(corpus.values())[0])
+repository_root = Path(__file__).resolve().parent
+data_path = os.getenv("DATA_FILE_PATH", "data/fashion_products_dataset.json")
+data_path = Path(data_path)
+if not data_path.is_absolute():
+    data_path = repository_root / data_path
+corpus: dict[str, Document] = load_corpus(data_path)
 
 
-# Home URL "/"
-@app.route('/')
+@app.before_request
+def start_request_timer():
+    g.request_started_at = time.perf_counter()
+    if "visitor_id" not in session:
+        session["visitor_id"] = secrets.token_hex(8)
+
+
+@app.after_request
+def collect_request(response):
+    visitor_id = session.get("visitor_id", "unknown")
+    elapsed_ms = (time.perf_counter() - g.request_started_at) * 1000
+    analytics_data.record_request(
+        request.path, request.method, response.status_code,
+        elapsed_ms, visitor_id,
+    )
+    return response
+
+
+@app.route("/")
 def index():
-    print("starting home url /...")
-
-    # flask server creates a session by persisting a cookie in the user's browser.
-    # the 'session' object keeps data between multiple requests. Example:
-    session['some_var'] = "Some value that is kept in session"
-
-    user_agent = request.headers.get('User-Agent')
-    print("Raw user browser:", user_agent)
-
-    user_ip = request.remote_addr
-    agent = httpagentparser.detect(user_agent)
-
-    print("Remote IP: {} - JSON user browser {}".format(user_ip, agent))
-    print(session)
-    return render_template('index.html', page_title="Welcome")
+    return render_template(
+        "index.html",
+        page_title="Search",
+        ranking_methods=RANKING_METHODS,
+    )
 
 
-@app.route('/search', methods=['POST'])
+@app.route("/search", methods=["POST"])
 def search_form_post():
-    search_query = request.form.get("search-query", "")
+    search_query = request.form.get("search-query", "").strip()
     ranking_method = request.form.get("ranking-method", "tfidf")
+    if not search_query:
+        abort(400, description="Enter a search query.")
     if ranking_method not in RANKING_METHODS:
         abort(400, description="Unknown ranking method.")
 
-    session['last_search_query'] = search_query
-
-    search_id = analytics_data.save_query_terms(search_query)
-
+    visitor_id = session["visitor_id"]
+    search_id = analytics_data.save_query_terms(
+        search_query,
+        session_id=visitor_id,
+        ranking_method=ranking_method,
+    )
     results = search_engine.search(
         search_query, search_id, corpus, ranking_method=ranking_method
     )
-
-    # generate RAG response based on user query and retrieved results
+    for search in analytics_data.queries.values():
+        if search["session_id"] == visitor_id and search["timestamp"]:
+            pass
+    analytics_data.queries[search_id]["result_pids"] = [
+        item.pid for item in results
+    ]
     rag_response = rag_generator.generate_response(search_query, results)
-    print("RAG response:", rag_response)
 
-    found_count = len(results)
-    session['last_found_count'] = found_count
-
-    print(session)
-
+    session["last_search_id"] = search_id
     return render_template(
-        'results.html',
+        "results.html",
         results_list=results,
         page_title="Results",
-        found_counter=found_count,
+        found_counter=len(results),
         rag_response=rag_response,
         ranking_method=ranking_method,
+        search_query=search_query,
+        search_id=search_id,
     )
 
 
-@app.route('/doc_details', methods=['GET'])
+@app.route("/doc_details", methods=["GET"])
 def doc_details():
-    """
-    Show document details page
-    ### Replace with your custom logic ###
-    """
+    document_id = request.args.get("pid", "")
+    document = corpus.get(document_id)
+    if document is None:
+        abort(404)
 
-    # getting request parameters:
-    # user = request.args.get('user')
-    print("doc details session: ")
-    print(session)
+    search_id = request.args.get("search_id", "")
+    rank = request.args.get("rank", request.args.get("param2", "0"))
+    if search_id:
+        try:
+            rank_number = int(rank)
+        except ValueError:
+            rank_number = 0
+        analytics_data.record_click(
+            search_id, document_id, rank_number, session["visitor_id"]
+        )
 
-    res = session["some_var"]
-    print("recovered var from session:", res)
-
-    # get the query string parameters from request
-    clicked_doc_id = request.args["pid"]
-    print("click in id={}".format(clicked_doc_id))
-
-    # store data in statistics table 1
-    if clicked_doc_id in analytics_data.fact_clicks.keys():
-        analytics_data.fact_clicks[clicked_doc_id] += 1
-    else:
-        analytics_data.fact_clicks[clicked_doc_id] = 1
-
-    print("fact_clicks count for id={} is {}".format(clicked_doc_id, analytics_data.fact_clicks[clicked_doc_id]))
-    print(analytics_data.fact_clicks)
-    return render_template('doc_details.html')
+    return render_template(
+        "doc_details.html",
+        page_title=document.title,
+        document=document,
+        search_id=search_id,
+    )
 
 
-@app.route('/stats', methods=['GET'])
+@app.route("/stats")
 def stats():
-    """
-    Show simple statistics example. ### Replace with yourdashboard ###
-    :return:
-    """
-
     docs = []
-    for doc_id in analytics_data.fact_clicks:
-        row: Document = corpus[doc_id]
-        count = analytics_data.fact_clicks[doc_id]
-        doc = StatsDocument(pid=row.pid, title=row.title, description=row.description, url=row.url, count=count)
-        docs.append(doc)
-    
-    # simulate sort by ranking
-    docs.sort(key=lambda doc: doc.count, reverse=True)
-    return render_template('stats.html', clicks_data=docs)
+    for document_id, count in analytics_data.fact_clicks.most_common():
+        document = corpus.get(document_id)
+        if document:
+            docs.append(StatsDocument(
+                pid=document.pid,
+                title=document.title,
+                description=document.description,
+                url=document.url,
+                count=count,
+            ))
+    return render_template("stats.html", clicks_data=docs)
 
 
-@app.route('/dashboard', methods=['GET'])
+@app.route("/dashboard")
 def dashboard():
-    visited_docs = []
-    for doc_id in analytics_data.fact_clicks.keys():
-        d: Document = corpus[doc_id]
-        doc = ClickedDoc(doc_id, d.description, analytics_data.fact_clicks[doc_id])
-        visited_docs.append(doc)
-
-    # simulate sort by ranking
-    visited_docs.sort(key=lambda doc: doc.counter, reverse=True)
-
-    for doc in visited_docs: print(doc)
-    return render_template('dashboard.html', visited_docs=visited_docs)
+    metrics = analytics_data.summary()
+    return render_template(
+        "dashboard.html",
+        page_title="Analytics dashboard",
+        metrics=metrics,
+        corpus=corpus,
+    )
 
 
-# New route added for generating an examples of basic Altair plot (used for dashboard)
-@app.route('/plot_number_of_views', methods=['GET'])
-def plot_number_of_views():
-    return analytics_data.plot_number_of_views()
+@app.route("/results_return")
+def results_return():
+    search_id = request.args.get("search_id", "")
+    analytics_data.record_return(search_id, session["visitor_id"])
+    return "", 204
+
+
+@app.route("/health")
+def health():
+    return {"status": "ok", "documents": len(corpus)}
 
 
 if __name__ == "__main__":
-    app.run(port=8088, host="0.0.0.0", threaded=False, debug=os.getenv("DEBUG"))
+    app.run(
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8088")),
+        threaded=True,
+        debug=os.getenv("DEBUG", "").lower() == "true",
+    )

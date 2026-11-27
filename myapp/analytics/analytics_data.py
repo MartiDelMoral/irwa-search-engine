@@ -1,37 +1,107 @@
-import json
-import random
-import altair as alt
-import pandas as pd
+from collections import Counter
+from datetime import datetime
+from threading import Lock
+from uuid import uuid4
 
 
 class AnalyticsData:
-    """
-    An in memory persistence object.
-    Declare more variables to hold analytics tables.
-    """
-    # Example of statistics table
-    # fact_clicks is a dictionary with the click counters: key = doc id | value = click counter
-    fact_clicks = dict([])
+    """Simple in-memory analytics tables."""
 
-    ### Please add your custom tables here:
+    def __init__(self):
+        self.fact_clicks = Counter()
+        self.queries = {}
+        self.clicks = []
+        self.requests = []
+        self.sessions = {}
+        self._lock = Lock()
 
-    def save_query_terms(self, terms: str) -> int:
-        print(self)
-        return random.randint(0, 100000)
-    
-    def plot_number_of_views(self):
-        # Prepare data
-        data = [{'Document ID': doc_id, 'Number of Views': count} for doc_id, count in self.fact_clicks.items()]
-        df = pd.DataFrame(data)
-        # Create Altair chart
-        chart = alt.Chart(df).mark_bar().encode(
-            x='Document ID',
-            y='Number of Views'
-        ).properties(
-            title='Number of Views per Document'
-        )
-        # Render the chart to HTML
-        return chart.to_html()
+    def save_query_terms(self, terms: str, session_id: str = "unknown",
+                         ranking_method: str = "tfidf",
+                         result_pids: list[str] | None = None) -> str:
+        search_id = uuid4().hex
+        with self._lock:
+            self.queries[search_id] = {
+                "query": terms,
+                "terms": terms.split(),
+                "term_count": len(terms.split()),
+                "ranking_method": ranking_method,
+                "result_pids": list(result_pids or []),
+                "session_id": session_id,
+                "timestamp": datetime.utcnow(),
+            }
+            session = self.sessions.setdefault(session_id, {
+                "started_at": datetime.utcnow(),
+                "query_count": 0,
+                "request_count": 0,
+            })
+            session["query_count"] += 1
+        return search_id
+
+    def record_request(self, path: str, method: str, status: int,
+                       duration_ms: float, session_id: str) -> None:
+        with self._lock:
+            self.requests.append({
+                "path": path,
+                "method": method,
+                "status": status,
+                "duration_ms": round(duration_ms, 2),
+                "session_id": session_id,
+                "timestamp": datetime.utcnow(),
+            })
+            session = self.sessions.setdefault(session_id, {
+                "started_at": datetime.utcnow(),
+                "query_count": 0,
+                "request_count": 0,
+            })
+            session["request_count"] += 1
+
+    def record_click(self, search_id: str, document_id: str,
+                     rank: int, session_id: str) -> bool:
+        with self._lock:
+            query = self.queries.get(search_id)
+            if not query or query["session_id"] != session_id:
+                return False
+            click = {
+                "search_id": search_id,
+                "document_id": document_id,
+                "rank": rank,
+                "session_id": session_id,
+                "timestamp": datetime.utcnow(),
+                "dwell_seconds": None,
+            }
+            self.clicks.append(click)
+            self.fact_clicks[document_id] += 1
+            query["last_click"] = click
+        return True
+
+    def record_return(self, search_id: str, session_id: str) -> None:
+        with self._lock:
+            query = self.queries.get(search_id)
+            if not query or query["session_id"] != session_id:
+                return
+            click = query.get("last_click")
+            if click and click["dwell_seconds"] is None:
+                elapsed = (datetime.utcnow() - click["timestamp"]).total_seconds()
+                click["dwell_seconds"] = max(0, round(elapsed, 2))
+
+    def summary(self) -> dict:
+        with self._lock:
+            queries = list(self.queries.values())
+            clicks = list(self.clicks)
+            requests = list(self.requests)
+
+        return {
+            "search_count": len(queries),
+            "click_count": len(clicks),
+            "session_count": len(self.sessions),
+            "request_count": len(requests),
+            "no_result_count": sum(not q["result_pids"] for q in queries),
+            "top_queries": Counter(q["query"] for q in queries).most_common(10),
+            "ranking_counts": Counter(
+                q["ranking_method"] for q in queries
+            ),
+            "top_documents": self.fact_clicks.most_common(10),
+        }
 
 
 class ClickedDoc:
@@ -39,12 +109,3 @@ class ClickedDoc:
         self.doc_id = doc_id
         self.description = description
         self.counter = counter
-
-    def to_json(self):
-        return self.__dict__
-
-    def __str__(self):
-        """
-        Print the object content as a JSON string
-        """
-        return json.dumps(self)

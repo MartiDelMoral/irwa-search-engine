@@ -87,6 +87,12 @@ class SearchEngine:
                 description=corpus[pid].description,
                 url=f"doc_details?pid={pid}&search_id={search_id}&param2=2",
                 ranking=score,
+                detail_url=f"/doc_details?pid={pid}&search_id={search_id}&rank={rank}",
+                selling_price=corpus[pid].selling_price,
+                actual_price=corpus[pid].actual_price,
+                discount=corpus[pid].discount,
+                average_rating=corpus[pid].average_rating,
+                brand=corpus[pid].brand,
             )
-            for pid, score in ranked_documents
+            for rank, (pid, score) in enumerate(ranked_documents, start=1)
         ]
