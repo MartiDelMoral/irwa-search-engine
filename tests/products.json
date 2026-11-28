@@ -1,0 +1,5 @@
+[
+ {"pid":"p1","title":"Black men polo shirt","description":"cotton black polo shirt","brand":"A","selling_price":499,"discount":20,"average_rating":4.5,"url":"https://example.com/p1"},
+ {"pid":"p2","title":"Black men polo shirt","description":"black polo shirt","brand":"B","selling_price":599,"discount":10,"average_rating":3.5,"url":"https://example.com/p2"},
+ {"pid":"p3","title":"Women blue running shoes","description":"blue running shoes","brand":"C","selling_price":900,"average_rating":4.0,"url":"javascript:alert(1)"}
+]

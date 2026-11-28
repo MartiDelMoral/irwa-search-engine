@@ -136,3 +136,7 @@ dmypy.json
 .venv
 irwa_env/
 data/
+
+rag_evaluation.local.json
+.env.*
+!.env.example

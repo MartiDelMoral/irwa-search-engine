@@ -25,7 +25,7 @@ class AnalyticsData:
                 "terms": terms.split(),
                 "term_count": len(terms.split()),
                 "ranking_method": ranking_method,
-                "result_pids": list(result_pids or []),
+                "result_pids": list(result_pids) if result_pids is not None else None,
                 "session_id": session_id,
                 "timestamp": datetime.utcnow(),
             }
@@ -62,6 +62,7 @@ class AnalyticsData:
             if not query or query["session_id"] != session_id:
                 return False
             click = {
+                "click_id": uuid4().hex,
                 "search_id": search_id,
                 "document_id": document_id,
                 "rank": rank,
@@ -72,14 +73,14 @@ class AnalyticsData:
             self.clicks.append(click)
             self.fact_clicks[document_id] += 1
             query["last_click"] = click
-        return True
+        return click["click_id"]
 
-    def record_return(self, search_id: str, session_id: str) -> None:
+    def record_return(self, search_id: str, session_id: str, click_id: str) -> None:
         with self._lock:
             query = self.queries.get(search_id)
             if not query or query["session_id"] != session_id:
                 return
-            click = query.get("last_click")
+            click = next((c for c in self.clicks if c["click_id"] == click_id and c["search_id"] == search_id and c["session_id"] == session_id), None)
             if click and click["dwell_seconds"] is None:
                 elapsed = (datetime.utcnow() - click["timestamp"]).total_seconds()
                 click["dwell_seconds"] = max(0, round(elapsed, 2))
@@ -95,7 +96,7 @@ class AnalyticsData:
             "click_count": len(clicks),
             "session_count": len(self.sessions),
             "request_count": len(requests),
-            "no_result_count": sum(not q["result_pids"] for q in queries),
+            "no_result_count": sum(q["result_pids"] == [] for q in queries),
             "top_queries": Counter(q["query"] for q in queries).most_common(10),
             "ranking_counts": Counter(
                 q["ranking_method"] for q in queries

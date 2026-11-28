@@ -99,6 +99,7 @@ class StatsDocument(BaseModel):
 
 
 class ResultItem(BaseModel):
+    retailer_url: Optional[str] = None
     pid: str
     title: str
     description: Optional[str] = None

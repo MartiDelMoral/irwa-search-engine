@@ -2,6 +2,7 @@ import os
 import time
 import secrets
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpagentparser
 from dotenv import load_dotenv
@@ -23,6 +24,12 @@ app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME", "irwa_session")
 search_engine = SearchEngine()
 analytics_data = AnalyticsData()
 rag_generator = RAGGenerator()
+
+@app.template_filter("safe_retail_url")
+def safe_retail_url(value):
+    parsed = urlparse(value or "")
+    return value if parsed.scheme in ("http", "https") and parsed.netloc else None
+
 
 repository_root = Path(__file__).resolve().parent
 data_path = os.getenv("DATA_FILE_PATH", "data/fashion_products_dataset.json")
@@ -77,14 +84,13 @@ def search_form_post():
     results = search_engine.search(
         search_query, search_id, corpus, ranking_method=ranking_method
     )
-    for search in analytics_data.queries.values():
-        if search["session_id"] == visitor_id and search["timestamp"]:
-            pass
     analytics_data.queries[search_id]["result_pids"] = [
         item.pid for item in results
     ]
     rag_response = rag_generator.generate_response(search_query, results)
 
+    analytics_data.queries[search_id]["results"] = results
+    analytics_data.queries[search_id]["rag_response"] = rag_response
     session["last_search_id"] = search_id
     return render_template(
         "results.html",
@@ -107,20 +113,22 @@ def doc_details():
 
     search_id = request.args.get("search_id", "")
     rank = request.args.get("rank", request.args.get("param2", "0"))
+    click_id = None
     if search_id:
         try:
             rank_number = int(rank)
         except ValueError:
             rank_number = 0
-        analytics_data.record_click(
-            search_id, document_id, rank_number, session["visitor_id"]
-        )
+        query = analytics_data.queries.get(search_id)
+        if query and query["session_id"] == session["visitor_id"] and 1 <= rank_number <= len(query["result_pids"] or []) and query["result_pids"][rank_number - 1] == document_id:
+            click_id = analytics_data.record_click(search_id, document_id, rank_number, session["visitor_id"])
 
     return render_template(
         "doc_details.html",
         page_title=document.title,
         document=document,
         search_id=search_id,
+        click_id=click_id,
     )
 
 
@@ -151,11 +159,20 @@ def dashboard():
     )
 
 
-@app.route("/results_return")
+@app.route("/results_return", methods=["GET", "POST"])
 def results_return():
     search_id = request.args.get("search_id", "")
-    analytics_data.record_return(search_id, session["visitor_id"])
-    return "", 204
+    click_id = request.args.get("click_id", "")
+    analytics_data.record_return(search_id, session["visitor_id"], click_id)
+    if request.method == "POST":
+        return "", 204
+    query = analytics_data.queries.get(search_id)
+    if not query or query["session_id"] != session["visitor_id"] or "results" not in query:
+        abort(404)
+    results = query["results"]
+    return render_template("results.html", results_list=results, page_title="Results",
+        found_counter=len(results), rag_response=query["rag_response"],
+        ranking_method=query["ranking_method"], search_query=query["query"], search_id=search_id)
 
 
 @app.route("/health")
