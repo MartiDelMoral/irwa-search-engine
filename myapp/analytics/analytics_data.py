@@ -38,7 +38,7 @@ class AnalyticsData:
         return search_id
 
     def record_request(self, path: str, method: str, status: int,
-                       duration_ms: float, session_id: str) -> None:
+                       duration_ms: float, session_id: str, location: dict | None = None) -> None:
         with self._lock:
             self.requests.append({
                 "path": path,
@@ -54,6 +54,8 @@ class AnalyticsData:
                 "request_count": 0,
             })
             session["request_count"] += 1
+            if location:
+                session["location"] = location
 
     def record_click(self, search_id: str, document_id: str,
                      rank: int, session_id: str) -> bool:
@@ -90,11 +92,17 @@ class AnalyticsData:
             queries = list(self.queries.values())
             clicks = list(self.clicks)
             requests = list(self.requests)
+            sessions = list(self.sessions.values())
 
         return {
             "search_count": len(queries),
             "click_count": len(clicks),
-            "session_count": len(self.sessions),
+            "session_count": len(sessions),
+            "locations": Counter(
+                (session["location"].get("city") or "Unknown city",
+                 session["location"].get("country") or "Unknown country")
+                for session in sessions if session.get("location")
+            ).most_common(10),
             "request_count": len(requests),
             "no_result_count": sum(q["result_pids"] == [] for q in queries),
             "top_queries": Counter(q["query"] for q in queries).most_common(10),

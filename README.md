@@ -27,3 +27,9 @@ Open http://127.0.0.1:8088/ and select a ranking method. The results list shows 
 The tests use a small included fixture. The evaluation script requires the full corpus and a working Gemini key. It saves model responses and retrieved products locally in rag_evaluation.local.json. Compare every product claim against the saved fields and judge whether the response fits the query. The baseline prompt is an approximation of the Part 3 prompt using the same Gemini model, so provider differences do not confound this comparison.
 
 Analytics are stored in memory and reset on restart. Session identifiers are browser cookies, not counts of people. Clicks are product-detail opens, and dwell is recorded only when the browser sends a return event. Generation depends on the external provider and generated statements should be checked against product details.
+
+## Optional visitor location
+
+To record approximate country and city, obtain a GeoLite2 City MMDB database from MaxMind and set GEOIP_DATABASE_PATH in .env to its local file path. The application reads this local file and records the resulting location once per cookie session. It does not send addresses to a geolocation service or store the raw IP address in its analytics records. The dashboard groups sessions with a resolved location.
+
+Localhost and private addresses have no public location, and a missing database, unknown address or unavailable city can leave fields unknown. Locations are estimates. The application uses the direct connection address and does not trust forwarded headers by default. A deployment behind a reverse proxy must configure a trusted proxy explicitly to obtain the visitor address. Download and use of the database is subject to MaxMind's terms.

@@ -7,3 +7,4 @@ nltk==3.9.1
 gensim==4.4.0
 numpy==2.2.6
 pydantic==2.14.4
+maxminddb==3.0.0

@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from flask import Flask, abort, g, render_template, request, session
 
 from myapp.analytics.analytics_data import AnalyticsData, ClickedDoc
+from myapp.analytics.geolocation import GeoLocator
 from myapp.generation.rag import RAGGenerator
 from myapp.search.algorithms import RANKING_METHODS
 from myapp.search.load_corpus import load_corpus
@@ -24,6 +25,7 @@ app.session_cookie_name = os.getenv("SESSION_COOKIE_NAME", "irwa_session")
 search_engine = SearchEngine()
 analytics_data = AnalyticsData()
 rag_generator = RAGGenerator()
+geo_locator = GeoLocator(os.getenv("GEOIP_DATABASE_PATH"))
 
 @app.template_filter("safe_retail_url")
 def safe_retail_url(value):
@@ -42,8 +44,11 @@ corpus: dict[str, Document] = load_corpus(data_path)
 @app.before_request
 def start_request_timer():
     g.request_started_at = time.perf_counter()
+    g.visitor_location = None
     if "visitor_id" not in session:
         session["visitor_id"] = secrets.token_hex(8)
+    if session["visitor_id"] not in analytics_data.sessions:
+        g.visitor_location = geo_locator.lookup(request.remote_addr)
 
 
 @app.after_request
@@ -52,7 +57,7 @@ def collect_request(response):
     elapsed_ms = (time.perf_counter() - g.request_started_at) * 1000
     analytics_data.record_request(
         request.path, request.method, response.status_code,
-        elapsed_ms, visitor_id,
+        elapsed_ms, visitor_id, location=g.visitor_location,
     )
     return response
 
