@@ -24,6 +24,7 @@
             <li>No locations available.</li>
         {% endfor %}
     </ul>
+    {% if geoip_attribution == "DB-IP" %}<p><a href="https://db-ip.com">IP Geolocation by DB-IP</a></p>{% endif %}
     <h4>Top queries</h4>
     {% set max_query_count = (metrics.top_queries[0][1] if metrics.top_queries else 1) %}
     {% for query, count in metrics.top_queries %}

@@ -161,6 +161,7 @@ def dashboard():
         page_title="Analytics dashboard",
         metrics=metrics,
         corpus=corpus,
+        geoip_attribution=os.getenv("GEOIP_ATTRIBUTION"),
     )
 
 
