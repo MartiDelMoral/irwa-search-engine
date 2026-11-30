@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block content %}
-    Found <strong>{{ found_counter }}</strong> results for
+    Showing <strong>{{ found_counter }}</strong> results (up to 20) for
     <strong>{{ search_query }}</strong>...
     Ranking method: <strong>{{ ranking_method }}</strong>
     <hr>
     {% if rag_response %}
         <div class="mb-4 p-3" style="border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9;">
-            <h5>AI-Generated Summary:</h5>
+            <h5>{% if "AI summary unavailable:" in rag_response %}Catalogue fallback{% elif "No products were found" in rag_response %}Search summary{% else %}AI-generated summary{% endif %}</h5>
             <p>{{ rag_response }}</p>
         </div>
     {% endif %}
@@ -17,7 +17,8 @@
             <div class="doc-title">
                 <a href="{{ item.detail_url }}">{{ item.title }}</a>
             </div>
-            <div class="doc-desc">{{ item.description }}</div>
+            <div class="doc-desc">{{ item.description or "No description available." }}</div>
+            {% if item.retailer_url|safe_retail_url %}<a href="{{ item.retailer_url }}" target="_blank" rel="noopener noreferrer">View on retailer website</a>{% endif %}
             <div class="small mt-1">
                 {% if item.brand %}<strong>{{ item.brand }}</strong>{% endif %}
                 {% if item.selling_price is not none %} | Price: Rs. {{ item.selling_price }}{% endif %}

@@ -5,15 +5,15 @@
         <p>&nbsp;</p>
         <p>&nbsp;</p>
         <p>&nbsp;</p>
-        <form class="d-flex" method="POST" onSubmit='return validate();' action="/search">
-            <input class="form-control me-2" name="search-query" type="search" placeholder="Search products" aria-label="Search"
+        <form class="d-flex" method="POST" action="/search">
+            <input class="form-control me-2" name="search-query" type="search" required placeholder="Search products" aria-label="Search"
                    autofocus="autofocus">
             <select class="form-control me-2" name="ranking-method" aria-label="Ranking method">
                 {% for method in ranking_methods %}
                     <option value="{{ method }}">{{ method|upper }}</option>
                 {% endfor %}
             </select>
-            <button class="btn btn-primary" type="submit" onclick='this.form.submit();'>Search</button>
+            <button class="btn btn-primary" type="submit">Search</button>
             <input name="upf-irwa-hidden" type="hidden" value="123">
         </form>
         <p>&nbsp;</p>

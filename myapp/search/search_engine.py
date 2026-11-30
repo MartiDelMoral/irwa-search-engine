@@ -93,6 +93,7 @@ class SearchEngine:
                 discount=corpus[pid].discount,
                 average_rating=corpus[pid].average_rating,
                 brand=corpus[pid].brand,
+                retailer_url=corpus[pid].url,
             )
             for rank, (pid, score) in enumerate(ranked_documents, start=1)
         ]
