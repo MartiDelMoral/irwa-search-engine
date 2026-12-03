@@ -43,7 +43,7 @@ class RAGGenerator:
         api_key = os.environ.get("GEMINI_API_KEY")
         if not api_key:
             return self._catalog_fallback(
-                retrieved_results, "GEMINI_API_KEY is not configured in .env."
+                retrieved_results, "GEMINI_API_KEY is not configured in .env. For security reasons, please upload your own key into GEMINI_API_KEY"
             )
         model = os.environ.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
         try:
